@@ -18,6 +18,20 @@
 import fs from "node:fs";
 import path from "node:path";
 
+// Byte values of the only characters that count. CR is not among them,
+// so CRLF input behaves exactly like LF input.
+const LF = 10;
+const OPEN_PAREN = 40;
+const OPEN_BRACKET = 91;
+const OPEN_BRACE = 123;
+// Closer byte -> the opener byte it must match on top of the stack.
+const OPENER_FOR = { 41: OPEN_PAREN, 93: OPEN_BRACKET, 125: OPEN_BRACE };
+
+function verdict(ok, top) {
+  // A line passes only if it never mismatched and nothing is left open.
+  return ok && top === 0 ? "true" : "false";
+}
+
 function solve(data) {
   if (data.length === 0) return Buffer.alloc(0);
   const verdicts = [];
@@ -26,27 +40,24 @@ function solve(data) {
   let ok = true;
   for (let i = 0; i < data.length; i++) {
     const byte = data[i];
-    if (byte === 10) {
-      // LF: verdict for the line that just ended
-      verdicts.push(ok && top === 0 ? "true" : "false");
+    if (byte === LF) {
+      // verdict for the line that just ended
+      verdicts.push(verdict(ok, top));
       top = 0;
       ok = true;
     } else if (!ok) {
       continue; // line already failed; skip to its LF
-    } else if (byte === 40 || byte === 91 || byte === 123) {
-      stack[top++] = byte; // ( [ {
-    } else if (byte === 41 || byte === 93 || byte === 125) {
-      // ) ] } must match the opener on top: ( [ { are 2 less than ) ] }
-      // for [] and {}, and 1 less for ().
-      const opener = byte === 41 ? 40 : byte - 2;
-      if (top > 0 && stack[top - 1] === opener) top--;
-      else ok = false;
+    } else if (byte === OPEN_PAREN || byte === OPEN_BRACKET || byte === OPEN_BRACE) {
+      stack[top++] = byte;
+    } else if (byte in OPENER_FOR) {
+      if (top > 0 && stack[top - 1] === OPENER_FOR[byte]) top--;
+      else ok = false; // closer with nothing, or the wrong opener, on top
     }
     // every other byte is ignored
   }
-  if (data[data.length - 1] !== 10) {
+  if (data[data.length - 1] !== LF) {
     // final line without a trailing LF
-    verdicts.push(ok && top === 0 ? "true" : "false");
+    verdicts.push(verdict(ok, top));
   }
   return Buffer.from(verdicts.join("\n") + "\n");
 }

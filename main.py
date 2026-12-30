@@ -20,10 +20,20 @@ import sys
 
 # Delete every byte except the six brackets and LF. Brackets are ASCII and
 # never occur inside a multi-byte UTF-8 sequence, so byte scanning is exact
-# for UTF-8 text and ignores all other characters for free.
+# for UTF-8 text and ignores all other characters for free. CR is deleted
+# too, so CRLF input behaves exactly like LF input.
 _KEEP = frozenset(b"()[]{}\n")
 _DELETE = bytes(b for b in range(256) if b not in _KEEP)
+_LF = 10
+_OPENERS = frozenset(b"([{")
 _OPENER_FOR = {41: 40, 93: 91, 125: 123}  # ) -> (, ] -> [, } -> {
+_TRUE = b"true"
+_FALSE = b"false"
+
+
+def _verdict(ok: bool, stack: bytearray) -> bytes:
+    """A line passes only if it never mismatched and nothing is left open."""
+    return _TRUE if ok and not stack else _FALSE
 
 
 def solve(data: bytes) -> bytes:
@@ -33,20 +43,20 @@ def solve(data: bytes) -> bytes:
     stack = bytearray()
     ok = True
     for byte in data.translate(None, _DELETE):
-        if byte == 10:  # LF: verdict for the line that just ended
-            verdicts.append(b"true" if ok and not stack else b"false")
+        if byte == _LF:  # verdict for the line that just ended
+            verdicts.append(_verdict(ok, stack))
             stack.clear()
             ok = True
         elif not ok:
             continue  # line already failed; skip to its LF
-        elif byte in (40, 91, 123):  # ( [ {
+        elif byte in _OPENERS:
             stack.append(byte)
         elif stack and stack[-1] == _OPENER_FOR[byte]:
             stack.pop()
         else:  # closer with nothing, or the wrong opener, on top
             ok = False
     if not data.endswith(b"\n"):  # final line without a trailing LF
-        verdicts.append(b"true" if ok and not stack else b"false")
+        verdicts.append(_verdict(ok, stack))
     return b"\n".join(verdicts) + b"\n"
 
 
